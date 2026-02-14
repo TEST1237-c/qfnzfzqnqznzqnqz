@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recherche - Nova Stream</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="bg-glow"></div>
+
+    <header>
+        <a href="index.html" class="logo">Nova Stream</a>
+        <form class="header-search" action="search.html" method="get" role="search">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input type="search" name="q" id="searchInput" placeholder="Rechercher un film, une série..." autocomplete="off">
+        </form>
+        <nav>
+            <a href="index.html">Accueil</a>
+            <a href="films.html">Films</a>
+            <a href="series.html">Séries</a>
+            <a href="admin.html" id="navAdd">+ Ajouter</a>
+            <a href="login.html" id="navLogin">Se connecter</a>
+            <a href="#" id="logoutBtn" class="hidden">Déconnexion</a>
+        </nav>
+    </header>
+
+    <main>
+        <section class="page-header">
+            <h1>Recherche</h1>
+            <p id="searchSubtitle">Trouve tes films et séries.</p>
+        </section>
+
+        <section class="category-section">
+            <div id="searchResults" class="media-grid"></div>
+            <p id="noResults" class="empty-msg hidden">Aucun résultat pour cette recherche.</p>
+        </section>
+
+        <footer>
+            <p>© Nova Stream — Streaming gratuit</p>
+        </footer>
+    </main>
+
+    <script src="js/auth.js"></script>
+    <script src="js/config.js"></script>
+    <script src="js/data.js"></script>
+    <script src="js/load-content.js"></script>
+    <script>
+        updateNavAuth();
+        document.getElementById('logoutBtn')?.addEventListener('click', (e) => { e.preventDefault(); logout(); window.location.href = 'index.html'; });
+
+        const params = new URLSearchParams(location.search);
+        const query = (params.get('q') || '').trim().toLowerCase();
+        const searchInput = document.getElementById('searchInput');
+        const resultsEl = document.getElementById('searchResults');
+        const noResultsEl = document.getElementById('noResults');
+        const subtitleEl = document.getElementById('searchSubtitle');
+
+        if (searchInput) searchInput.value = params.get('q') || '';
+
+        function searchContent(q) {
+            if (!q) return { films: [], series: [] };
+            const content = getContent();
+            const match = (item) =>
+                (item.title && item.title.toLowerCase().includes(q)) ||
+                (item.description && item.description.toLowerCase().includes(q)) ||
+                (item.genre && item.genre.toLowerCase().includes(q));
+            return {
+                films: (content.films || []).filter(match),
+                series: (content.series || []).filter(match)
+            };
+        }
+
+        function renderResults() {
+            const { films, series } = searchContent(query);
+            const all = [...films.map(i => ({ ...i, type: 'film' })), ...series.map(i => ({ ...i, type: 'serie' }))];
+
+            if (query) {
+                subtitleEl.textContent = all.length > 0
+                    ? `${all.length} résultat${all.length > 1 ? 's' : ''} pour « ${params.get('q')} »`
+                    : `Aucun résultat pour « ${params.get('q')} »`;
+            } else {
+                subtitleEl.textContent = 'Saisis un terme dans la barre de recherche.';
+            }
+
+            if (all.length === 0) {
+                resultsEl.innerHTML = '';
+                noResultsEl.textContent = query ? 'Aucun résultat pour cette recherche.' : 'Saisis un terme pour rechercher.';
+                noResultsEl.classList.remove('hidden');
+                return;
+            }
+
+            noResultsEl.classList.add('hidden');
+            const items = all.map(item => ({
+                ...item,
+                categoryLabel: item.type === 'serie' ? 'Série' : 'Film',
+                urlType: item.type === 'serie' ? 'serie' : 'film'
+            }));
+            renderMediaGrid(resultsEl, items, query ? 'search' : 'films');
+        }
+
+        function adaptRenderForSearch(container, items, type) {
+            if (type !== 'search' || !container) return renderMediaGrid(container, items, 'films');
+            const urlType = item => item.type === 'serie' ? 'serie' : 'film';
+            const categoryLabel = item => item.type === 'serie' ? 'Série' : 'Film';
+            if (!items || items.length === 0) {
+                container.innerHTML = '<p class="empty-msg">Aucun résultat.</p>';
+                return;
+            }
+            container.innerHTML = items.map(item => {
+                const duration = item.duration && item.duration !== '-' ? item.duration + ' min' : '';
+                const year = item.year && item.year !== '-' ? item.year : '';
+                const metaTop = [duration, year].filter(Boolean).join(' ');
+                const genre = item.genre && item.genre !== '-' ? item.genre : '';
+                const detailUrl = 'media.html?id=' + encodeURIComponent(item.id) + '&type=' + urlType(item);
+
+                return `
+                <a href="${detailUrl}" class="film-card">
+                    <div class="film-poster">
+                        ${item.image ? `<img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}">` : '<div class="placeholder-poster">?</div>'}
+                        <div class="play-overlay">
+                            <span class="play-icon"><svg viewBox="0 0 24 24" fill="white"><path d="M8 5v14l11-7z"/></svg></span>
+                        </div>
+                        <div class="film-shine"></div>
+                    </div>
+                    <div class="film-info">
+                        ${metaTop ? `<span class="film-duration">${escapeHtml(metaTop)}</span>` : ''}
+                        <h3>${escapeHtml(item.title)}</h3>
+                        <div class="film-info-row">
+                            <span class="film-genre">${escapeHtml(genre) || '-'}</span>
+                            <span class="film-badge">${categoryLabel(item)}</span>
+                        </div>
+                    </div>
+                </a>`;
+            }).join('');
+        }
+
+        const origRender = window.renderMediaGrid;
+        if (origRender) {
+            window.renderMediaGrid = function(container, items, type) {
+                if (type === 'search') return adaptRenderForSearch(container, items, type);
+                return origRender(container, items, type);
+            };
+        }
+
+        loadContentAsync().then(() => {
+            renderResults();
+        });
+    </script>
+</body>
+</html>
